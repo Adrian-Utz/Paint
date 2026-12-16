@@ -4,15 +4,17 @@ The purpose of this project is to do the following.
 2. Allow the user to import images and edit them.
 3. Allow the user to seperate different elements by adding layers.
   
-**Latest Version**: v0.0.1  
+**Latest Version**: v0.0.3  
 **Written by**: AJ Utz  
 **Written on**: 8/11/2026  
-**Last Update**: 10/29/2026  
+**Last Update**: 12/16/2026  
 
 ## Features
 
 ### Implemented
 - RGBA Color selection.
+- Bucket fill replaces the connected, edge-adjacent pixels matching the clicked RGBA color.
+- Color and brush/eraser size are shared settings available for every tool.
 - Zoom in and out, movement with the mouse.
 - Rectangular marquee selection with free-size and square variants.
 
@@ -58,24 +60,30 @@ java --module-path $fx --add-modules javafx.controls -cp out myPaint.MainClass
 `--module-path` points Java to the JavaFX SDK, and `--add-modules javafx.controls`
 enables the controls module (which also brings in the graphics and base modules).
 
+To run the bucket and shared-settings tests after compiling:
+
+```powershell
+javac --release 25 --module-path $fx --add-modules javafx.controls -cp out -d out tests\BucketToolTest.java
+java --module-path $fx --add-modules javafx.controls -cp out BucketToolTest
+```
+
 ### Create and run an application JAR
 
-The application JAR contains this project's compiled classes, not JavaFX itself.
-Create it with `myPaint.MainClass` as its entry point:
+On Windows, build a JAR that includes JavaFX and its Windows native libraries:
 
 ```powershell
-jar --create --file Paint.jar --main-class myPaint.MainClass -C out .
+$fx = "Path\To\javafx-sdk-version\lib"
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build-jar.ps1 -JavaFxLib $fx
 ```
 
-Run it with the JavaFX SDK available, using the same `$fx` path:
+The script replaces `Paint.jar` in the project root. Double-click it, or run:
 
 ```powershell
-java --module-path $fx --add-modules javafx.controls -jar Paint.jar
+java -jar Paint.jar
 ```
 
-The JDK and a compatible JavaFX SDK must be installed on each computer that
-runs this JAR. A plain `java -jar Paint.jar` or double-click will not supply
-JavaFX automatically.
+The target computer needs a compatible Java runtime (Java 25 or newer, depending on the JavaFX SDK used). Windows must associate `.jar` files with that runtime.
+The bundled native libraries match the operating system and architecture of the SDK used to build the JAR.
 
 ## File Orientation
 

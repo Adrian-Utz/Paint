@@ -91,6 +91,7 @@ public class SelectionTool {
 	private double edgeRight;
 	private double edgeTop;
 	private double edgeBottom;
+	private boolean modified;
 
 	public SelectionTool(GraphicsContext context, Canvas imageCanvas, double canvasWidth, double canvasHeight) {
 		if (context == null || imageCanvas == null) {
@@ -150,7 +151,7 @@ public class SelectionTool {
 				moveOffsetY = y - boxY;
 				return;
 			}
-			commit();
+			cancel();
 		}
 		startSelection(x, y);
 	}
@@ -164,11 +165,13 @@ public class SelectionTool {
 				liftSelection();
 				boxX = Math.clamp(x - moveOffsetX, 0, canvasWidth - boxW);
 				boxY = Math.clamp(y - moveOffsetY, 0, canvasHeight - boxH);
+				modified = boxX != origX || boxY != origY || boxW != origW || boxH != origH;
 				drawEditing();
 				break;
 			case RESIZING:
 				liftSelection();
 				resizeTo(clamp(x, canvasWidth), clamp(y, canvasHeight));
+				modified = boxX != origX || boxY != origY || boxW != origW || boxH != origH;
 				drawEditing();
 				break;
 			default:
@@ -185,16 +188,38 @@ public class SelectionTool {
 		}
 	}
 
-	// Stamps the moved/resized selection onto the canvas and removes the selection outline
+	// Commits a moved or resized selection, clearing the original pixels.
 	public void commit() {
-		if (hasSelection && floating != null) {
-			imageContext.drawImage(floating, boxX, boxY, boxW, boxH);
+		if (!hasSelection || !modified || floating == null) {
+			return;
 		}
+		clearOriginalSelection();
+		imageContext.drawImage(floating, boxX, boxY, boxW, boxH);
+		clearSelection();
+	}
+
+	private void clearOriginalSelection() {
+		imageContext.save();
+		if (activeSelectionVariant == SelectionVariant.FREE) {
+			tracePath(imageContext, 0, 0, 1, 1, 0, 0, true);
+			imageContext.clip();
+		}
+		imageContext.clearRect(origX, origY, origW, origH);
+		imageContext.restore();
+	}
+
+	// Cancels editing and leaves the original canvas pixels unchanged.
+	public void cancel() {
+		clearSelection();
+	}
+
+	private void clearSelection() {
 		hasSelection = false;
 		floating = null;
 		mode = Mode.NONE;
 		activeHandle = -1;
 		selecting = false;
+		modified = false;
 		lassoPoints.clear();
 		clearOverlay();
 	}
@@ -266,6 +291,7 @@ public class SelectionTool {
 		boxW = origW;
 		boxH = origH;
 		hasSelection = true;
+		modified = false;
 		drawEditing();
 	}
 
@@ -298,7 +324,7 @@ public class SelectionTool {
 		boxH = Math.max(1, Math.abs(edgeBottom - edgeTop));
 	}
 
-	// Copies the selected pixels into an image and erases them from the canvas (once per selection)
+	// Copies the selected pixels into a floating image without changing the canvas.
 	private void liftSelection() {
 		if (floating != null) {
 			return;
@@ -317,16 +343,6 @@ public class SelectionTool {
 		SnapshotParameters transparent = new SnapshotParameters();
 		transparent.setFill(Color.TRANSPARENT);
 		floating = temp.snapshot(transparent, null);
-
-		// For now the canvas is white-backed, so the hole left behind is filled white
-		imageContext.save();
-		if (activeSelectionVariant == SelectionVariant.FREE) {
-			tracePath(imageContext, 0, 0, 1, 1, 0, 0, true);
-			imageContext.clip();
-		}
-		imageContext.setFill(Color.WHITE);
-		imageContext.fillRect(origX, origY, origW, origH);
-		imageContext.restore();
 	}
 
 	private int handleAt(double x, double y) {

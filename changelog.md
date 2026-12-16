@@ -2,4 +2,7 @@
 - Initial release. Only implemented the hand tool and the basic brush tool. Very bare-bones.
 
 # [v0.0.2](https://github.com/Adrian-Utz/Paint/releases/tag/0.0.2)
-- Adding selection tool. 
+- Adding selection tool.
+
+# [v0.0.3](https://github.com/Adrian-Utz/Paint/releases/tag/0.0.3)
+- Eraser Eyedropper, bucket, and selection tools are all in development.

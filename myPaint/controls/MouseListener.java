@@ -1,9 +1,13 @@
 package myPaint.controls;
 
 import myPaint.userTools.BrushTool;
+import myPaint.userTools.BucketTool;
+import myPaint.userTools.EraserTool;
+import myPaint.userTools.EyedropperTool;
 import myPaint.userTools.HandTool;
 import myPaint.userTools.SelectionTool;
 import myPaint.utils.ToolType;
+import myPaint.utils.ToolSettings;
 
 import javafx.scene.Cursor;
 import javafx.scene.canvas.Canvas;
@@ -25,6 +29,10 @@ public class MouseListener {
 	private final BrushTool brushTool;
 	private final HandTool handTool;
 	private final SelectionTool selectionTool;
+	private EraserTool eraserTool;
+	private EyedropperTool eyedropperTool;
+	private BucketTool bucketTool;
+	private ToolSettings toolSettings;
 	private ToolType activeTool = ToolType.NONE;
 	private double lastX;
 	private double lastY;
@@ -35,12 +43,28 @@ public class MouseListener {
 		this.selectionTool= selectionTool;
 	}
 
+	public MouseListener(BrushTool brushTool, HandTool handTool, SelectionTool selectionTool,
+			EraserTool eraserTool, EyedropperTool eyedropperTool) {
+		this(brushTool, handTool, selectionTool);
+		this.eraserTool = eraserTool;
+		this.eyedropperTool = eyedropperTool;
+	}
+
+	public MouseListener(BrushTool brushTool, HandTool handTool, SelectionTool selectionTool,
+			EraserTool eraserTool, EyedropperTool eyedropperTool, BucketTool bucketTool,
+			ToolSettings toolSettings) {
+		this(brushTool, handTool, selectionTool, eraserTool, eyedropperTool);
+		this.bucketTool = bucketTool;
+		this.toolSettings = toolSettings;
+	}
+
 	// Registers the mouse event handlers for the canvas and viewport
 	public void register(Canvas canvas, Region viewport) {
 		canvas.addEventHandler(MouseEvent.MOUSE_PRESSED, this::onCanvasPressed);
 		canvas.addEventHandler(MouseEvent.MOUSE_DRAGGED, this::onCanvasDragged);
 		canvas.addEventHandler(MouseEvent.MOUSE_RELEASED, this::onCanvasReleased);
 		canvas.addEventHandler(MouseEvent.MOUSE_MOVED, this::onCanvasMoved);
+		canvas.addEventHandler(MouseEvent.MOUSE_EXITED, this::onCanvasExited);
 		viewport.addEventHandler(MouseEvent.MOUSE_PRESSED, this::onViewportPressed);
 		viewport.addEventHandler(MouseEvent.MOUSE_DRAGGED, this::onViewportDragged);
 		viewport.addEventHandler(ScrollEvent.SCROLL, this::onScroll);
@@ -59,6 +83,14 @@ public class MouseListener {
 			brushTool.startStroke(lastX, lastY);
 		} else if (activeTool == ToolType.SELECT && event.getButton() == MouseButton.PRIMARY) {
 			selectionTool.pressed(event.getX(), event.getY());
+		} else if (activeTool == ToolType.ERASER && event.getButton() == MouseButton.PRIMARY && eraserTool != null) {
+			lastX = event.getX();
+			lastY = event.getY();
+			eraserTool.startErase(lastX, lastY);
+		} else if (activeTool == ToolType.PICKER && event.getButton() == MouseButton.PRIMARY && eyedropperTool != null) {
+			eyedropperTool.pickColor(event.getX(), event.getY());
+		} else if (activeTool == ToolType.FILL && event.getButton() == MouseButton.PRIMARY && bucketTool != null) {
+			bucketTool.fill(event.getX(), event.getY(), toolSettings.colorProperty().get());
 		}
 	}
 
@@ -75,6 +107,10 @@ public class MouseListener {
 			lastY = currentY;
 		} else if (activeTool == ToolType.SELECT) {
 			selectionTool.dragged(currentX, currentY);
+		} else if (activeTool == ToolType.ERASER && eraserTool != null) {
+			eraserTool.eraseTo(lastX, lastY, currentX, currentY);
+			lastX = currentX;
+			lastY = currentY;
 		}
 	}
 
@@ -87,9 +123,24 @@ public class MouseListener {
 	// Shows resize/move cursors over the selection and the default cursor for other tools
 	private void onCanvasMoved(MouseEvent event) {
 		Canvas canvas = (Canvas) event.getSource();
-		canvas.setCursor(activeTool == ToolType.SELECT
-			? selectionTool.cursorAt(event.getX(), event.getY())
-			: Cursor.DEFAULT);
+		if (activeTool == ToolType.SELECT) {
+			canvas.setCursor(selectionTool.cursorAt(event.getX(), event.getY()));
+		} else if (activeTool == ToolType.PICKER) {
+			canvas.setCursor(Cursor.CROSSHAIR);
+			if (eyedropperTool != null) {
+				eyedropperTool.updatePreview(event.getX(), event.getY());
+			}
+		} else if (activeTool == ToolType.ERASER) {
+			canvas.setCursor(Cursor.HAND);
+		} else {
+			canvas.setCursor(Cursor.DEFAULT);
+		}
+	}
+
+	private void onCanvasExited(MouseEvent event) {
+		if (eyedropperTool != null) {
+			eyedropperTool.hidePreview();
+		}
 	}
 
 	private void onViewportPressed(MouseEvent event) {

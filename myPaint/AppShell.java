@@ -2,9 +2,13 @@ package myPaint;
 
 import myPaint.controls.MouseListener;
 import myPaint.userTools.BrushTool;
+import myPaint.userTools.BucketTool;
+import myPaint.userTools.EraserTool;
+import myPaint.userTools.EyedropperTool;
 import myPaint.userTools.HandTool;
 import myPaint.userTools.SelectionTool;
 import myPaint.utils.ToolType;
+import myPaint.utils.ToolSettings;
 import myPaint.utils.VersionNumber;
 
 import javafx.application.Application;
@@ -20,6 +24,7 @@ import javafx.scene.control.ColorPicker;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
+import javafx.scene.input.KeyCode;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
@@ -42,7 +47,7 @@ This is the Shell for the paint program. It contains:
 
 Written by: AJ Utz
 Written on: 8/13/2026
-Last Update: 10/29/2026
+Last Update: 12/15/2026
 */
 public class AppShell extends Application {
 
@@ -55,6 +60,9 @@ public class AppShell extends Application {
 
     private Stage primaryStage;
     private BrushTool brushTool;
+    private EraserTool eraserTool;
+    private EyedropperTool eyedropperTool;
+    private final ToolSettings toolSettings = new ToolSettings();
     private SelectionTool selectionTool;
     private MouseListener mouseListener;
     private Label toolStatus;
@@ -72,7 +80,18 @@ public class AppShell extends Application {
         root.setCenter(createDrawingArea());
 
         Scene scene = new Scene(root, 1200, 800);
-        scene.setFill(Color.web("#f3f3f3"));
+        scene.setFill(Color.web("#00000000"));
+        //This code should get moved to the keyboard listener file
+        scene.setOnKeyPressed(event -> {
+            if (selectionTool == null) {
+                return;
+            }
+            if (event.getCode() == KeyCode.ENTER) {
+                selectionTool.commit();
+            } else if (event.getCode() == KeyCode.ESCAPE) {
+                selectionTool.cancel();
+            }
+        });
 
         primaryStage.setTitle("Paint Studio v" + VersionNumber.VERSION_NUMBER);
         primaryStage.setScene(scene);
@@ -150,7 +169,9 @@ public class AppShell extends Application {
         settingsPanels.put(ToolType.SELECT, selectionSettingsPanel);
         hideAllSettings();
 
-        sidebar.getChildren().addAll(toolsTitle, toolButtonGroup, brushSettingsPanel, selectionSettingsPanel);
+        VBox sharedSettingsPanel = createSharedSettingsPanel();
+        sidebar.getChildren().addAll(toolsTitle, toolButtonGroup, sharedSettingsPanel,
+            brushSettingsPanel, selectionSettingsPanel);
         return sidebar;
     }
 
@@ -166,34 +187,6 @@ public class AppShell extends Application {
 
         Label settingsTitle = new Label("Brush Settings");
         settingsTitle.setStyle("-fx-font-weight: bold; -fx-font-size: 12px; -fx-text-fill: #111827;");
-
-        ColorPicker colorPicker = new ColorPicker(Color.BLACK);
-        colorPicker.setOnAction(event -> {
-            if (brushTool != null) {
-                brushTool.setColor(colorPicker.getValue());
-            }
-            //Delayed call so the entire application does not slip behind other app windows
-            Platform.runLater(() -> {
-                if(primaryStage != null){
-                    primaryStage.toFront();
-                    primaryStage.requestFocus();
-                }
-            });
-        });
-
-        Label sizeLabel = new Label("Size");
-        sizeLabel.setStyle(SMALL_LABEL_STYLE);
-
-        Slider sizeSlider = new Slider(1, 50, 4);
-        sizeSlider.setPrefWidth(120);
-        sizeSlider.setShowTickLabels(false);
-        sizeSlider.setMajorTickUnit(10);
-        sizeSlider.setMinorTickCount(0);
-        sizeSlider.valueProperty().addListener((obs, oldValue, newValue) -> {
-            if (brushTool != null) {
-                brushTool.setBrushSize(newValue.doubleValue());
-            }
-        });
 
         Label variantLabel = new Label("Variant");
         variantLabel.setStyle(SMALL_LABEL_STYLE);
@@ -220,7 +213,45 @@ public class AppShell extends Application {
             }
         });
 
-        panel.getChildren().addAll(settingsTitle, colorPicker, sizeLabel, sizeSlider, variantLabel, variantBox);
+        panel.getChildren().addAll(settingsTitle, variantLabel, variantBox);
+        return panel;
+    }
+
+    private VBox createSharedSettingsPanel() {
+        VBox panel = new VBox(10);
+        panel.setPadding(new Insets(10));
+        panel.setStyle(
+            "-fx-background-color: #f3f4f6; " +
+            "-fx-border-color: #d1d5db; " +
+            "-fx-border-radius: 8; " +
+            "-fx-background-radius: 8;"
+        );
+
+        Label settingsTitle = new Label("Color and Size");
+        settingsTitle.setStyle("-fx-font-weight: bold; -fx-font-size: 12px; -fx-text-fill: #111827;");
+
+        ColorPicker colorPicker = new ColorPicker();
+        colorPicker.valueProperty().bindBidirectional(toolSettings.colorProperty());
+        colorPicker.setOnAction(event -> {
+            Platform.runLater(() -> {
+                if (primaryStage != null) {
+                    primaryStage.toFront();
+                    primaryStage.requestFocus();
+                }
+            });
+        });
+
+        Label sizeLabel = new Label("Brush / Eraser Size");
+        sizeLabel.setStyle(SMALL_LABEL_STYLE);
+
+        Slider sizeSlider = new Slider(1, 50, toolSettings.sizeProperty().get());
+        sizeSlider.setPrefWidth(120);
+        sizeSlider.setShowTickLabels(false);
+        sizeSlider.setMajorTickUnit(10);
+        sizeSlider.setMinorTickCount(0);
+        sizeSlider.valueProperty().bindBidirectional(toolSettings.sizeProperty());
+
+        panel.getChildren().addAll(settingsTitle, colorPicker, sizeLabel, sizeSlider);
         return panel;
     }
 
@@ -257,9 +288,12 @@ public class AppShell extends Application {
 
     //Shared method handles button behavior. Only one button active at a time, info bar shows enum name.
     private void selectTool(ToolType tool) {
-        // Apply any moved/resized selection before the tool changes
+        // Cancel an active selection when switching tools.
         if (selectionTool != null) {
-            selectionTool.commit();
+            selectionTool.cancel();
+        }
+        if (eyedropperTool != null) {
+            eyedropperTool.hidePreview();
         }
         if (activeTool == tool) {
             activeTool = ToolType.NONE;
@@ -355,28 +389,42 @@ public class AppShell extends Application {
     // This method creates the drawing area where the user can draw on the canvas. It sets up a canvas with a white background and registers mouse events for drawing.
     private StackPane createDrawingArea() {
         StackPane drawingArea = new StackPane();
-        drawingArea.setPadding(new Insets(20));
-        drawingArea.setStyle("-fx-background-color: #f5f3f3;");
+        //drawingArea.setPadding(new Insets(20));
+        drawingArea.setStyle("-fx-background-color: #00000000;");
 
         Canvas canvas = new Canvas(CANVAS_WIDTH, CANVAS_HEIGHT);
         GraphicsContext context = canvas.getGraphicsContext2D();
-        context.setFill(Color.WHITE);
-        context.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+        context.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
         brushTool = new BrushTool(context);
+        eraserTool = new EraserTool(context, canvas);
+        brushTool.setColor(toolSettings.colorProperty().get());
+        brushTool.setBrushSize(toolSettings.sizeProperty().get());
+        eraserTool.setEraserSize(toolSettings.sizeProperty().get());
+        toolSettings.colorProperty().addListener((obs, oldColor, color) -> brushTool.setColor(color));
+        toolSettings.sizeProperty().addListener((obs, oldSize, size) -> {
+            brushTool.setBrushSize(size.doubleValue());
+            eraserTool.setEraserSize(size.doubleValue());
+        });
 
         Canvas selectionCanvas = new Canvas(CANVAS_WIDTH, CANVAS_HEIGHT);
         selectionCanvas.setMouseTransparent(true);
         selectionTool = new SelectionTool(selectionCanvas.getGraphicsContext2D(), canvas, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-        StackPane canvasFrame = new StackPane(canvas, selectionCanvas);
+        Canvas eyedropperPreview = new Canvas();
+        eyedropperPreview.setMouseTransparent(true);
+        eyedropperPreview.setVisible(false);
+        eyedropperPreview.setManaged(false);
+        eyedropperTool = new EyedropperTool(canvas, brushTool, eyedropperPreview);
+        eyedropperTool.setColorConsumer(toolSettings.colorProperty()::set);
+
+        StackPane canvasFrame = new StackPane(canvas, selectionCanvas, eyedropperPreview);
         //canvasFrame.setPadding(new Insets(10));
         canvasFrame.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         canvasFrame.setStyle(
-            "-fx-background-color: white; " +
+            "-fx-background-color: #00000000; " +
             "-fx-border-color: #cbd5e1; " +
             "-fx-border-width: 2; " +
-            "-fx-background-radius: 10; " +
-            "-fx-border-radius: 10;"
+            "-fx-background-radius: 10; "
         );
 
         Rectangle viewportClip = new Rectangle();
@@ -385,7 +433,8 @@ public class AppShell extends Application {
         drawingArea.setClip(viewportClip);
 
         HandTool handTool = new HandTool(canvasFrame, drawingArea, CANVAS_WIDTH, CANVAS_HEIGHT);
-        mouseListener = new MouseListener(brushTool, handTool, selectionTool);
+        mouseListener = new MouseListener(brushTool, handTool, selectionTool, eraserTool, eyedropperTool,
+            new BucketTool(canvas), toolSettings);
         mouseListener.register(canvas, drawingArea);
 
         drawingArea.getChildren().add(canvasFrame);
