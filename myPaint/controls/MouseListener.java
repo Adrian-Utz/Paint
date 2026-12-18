@@ -21,7 +21,7 @@ Seperated the Brush and Hand events. The brush uses canvas-local coords, hand us
 
 Written by: AJ Utz
 Written on: 8/13/2026
-Last Update: 10/15/2026
+Last Update: 12/18/2026
 */
 
 public class MouseListener {
@@ -71,6 +71,9 @@ public class MouseListener {
 	}
 
 	public void setActiveTool(ToolType activeTool) {
+		if (this.activeTool == ToolType.BRUSH && activeTool != ToolType.BRUSH) {
+			brushTool.endStroke();
+		}
 		this.activeTool = activeTool;
 	}
 
@@ -115,7 +118,9 @@ public class MouseListener {
 	}
 
 	private void onCanvasReleased(MouseEvent event) {
-		if (activeTool == ToolType.SELECT && event.getButton() == MouseButton.PRIMARY) {
+		if (activeTool == ToolType.BRUSH && event.getButton() == MouseButton.PRIMARY) {
+			brushTool.endStroke();
+		} else if (activeTool == ToolType.SELECT && event.getButton() == MouseButton.PRIMARY) {
 			selectionTool.released(event.getX(), event.getY());
 		}
 	}

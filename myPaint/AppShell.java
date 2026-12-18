@@ -20,6 +20,7 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ColorPicker;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
@@ -47,7 +48,7 @@ This is the Shell for the paint program. It contains:
 
 Written by: AJ Utz
 Written on: 8/13/2026
-Last Update: 12/15/2026
+Last Update: 12/18/2026
 */
 public class AppShell extends Application {
 
@@ -169,9 +170,13 @@ public class AppShell extends Application {
         settingsPanels.put(ToolType.SELECT, selectionSettingsPanel);
         hideAllSettings();
 
+        VBox fillSettingsPanel = createFillSettingsPanel();
+        settingsPanels.put(ToolType.FILL, fillSettingsPanel);
+        hideAllSettings();
+
         VBox sharedSettingsPanel = createSharedSettingsPanel();
         sidebar.getChildren().addAll(toolsTitle, toolButtonGroup, sharedSettingsPanel,
-            brushSettingsPanel, selectionSettingsPanel);
+            brushSettingsPanel, selectionSettingsPanel, fillSettingsPanel);
         return sidebar;
     }
 
@@ -192,7 +197,7 @@ public class AppShell extends Application {
         variantLabel.setStyle(SMALL_LABEL_STYLE);
 
         ComboBox<String> variantBox = new ComboBox<>(
-            FXCollections.observableArrayList("Round", SQUARE_LABEL, "Soft")
+            FXCollections.observableArrayList("Round", SQUARE_LABEL)
         );
         variantBox.setValue("Round");
         variantBox.setOnAction(event -> {
@@ -204,16 +209,42 @@ public class AppShell extends Application {
                 case SQUARE_LABEL:
                     brushTool.setBrushVariant(BrushTool.BrushVariant.SQUARE);
                     break;
-                case "Soft":
-                    brushTool.setBrushVariant(BrushTool.BrushVariant.SOFT);
-                    break;
                 default:
                     brushTool.setBrushVariant(BrushTool.BrushVariant.ROUND);
                     break;
             }
         });
 
-        panel.getChildren().addAll(settingsTitle, variantLabel, variantBox);
+        Label featherLabel = new Label("Feather (px)");
+        featherLabel.setStyle(SMALL_LABEL_STYLE);
+        Slider featherSlider = new Slider(0, 20, toolSettings.featherProperty().get());
+        featherSlider.setShowTickLabels(true);
+        featherSlider.setMajorTickUnit(10);
+        featherSlider.valueProperty().bindBidirectional(toolSettings.featherProperty());
+
+        panel.getChildren().addAll(settingsTitle, variantLabel, variantBox, featherLabel, featherSlider);
+        return panel;
+    }
+
+    private VBox createFillSettingsPanel() {
+        VBox panel = new VBox(10);
+        panel.setPadding(new Insets(10));
+        panel.setStyle(
+            "-fx-background-color: #f3f4f6; " +
+            "-fx-border-color: #d1d5db; " +
+            "-fx-border-radius: 8; " +
+            "-fx-background-radius: 8;"
+        );
+        CheckBox edgeAware = new CheckBox("Edge-aware");
+        edgeAware.selectedProperty().bindBidirectional(toolSettings.edgeAwareProperty());
+        Label toleranceLabel = new Label("Tolerance (%)");
+        toleranceLabel.setStyle(SMALL_LABEL_STYLE);
+        Slider tolerance = new Slider(0, 100, toolSettings.fillToleranceProperty().get());
+        tolerance.setShowTickLabels(true);
+        tolerance.setMajorTickUnit(25);
+        tolerance.valueProperty().bindBidirectional(toolSettings.fillToleranceProperty());
+        tolerance.disableProperty().bind(edgeAware.selectedProperty().not());
+        panel.getChildren().addAll(edgeAware, toleranceLabel, tolerance);
         return panel;
     }
 
@@ -399,8 +430,11 @@ public class AppShell extends Application {
         eraserTool = new EraserTool(context, canvas);
         brushTool.setColor(toolSettings.colorProperty().get());
         brushTool.setBrushSize(toolSettings.sizeProperty().get());
+        brushTool.setFeather(toolSettings.featherProperty().get());
         eraserTool.setEraserSize(toolSettings.sizeProperty().get());
         toolSettings.colorProperty().addListener((obs, oldColor, color) -> brushTool.setColor(color));
+        toolSettings.featherProperty().addListener((obs, oldFeather, feather) ->
+            brushTool.setFeather(feather.doubleValue()));
         toolSettings.sizeProperty().addListener((obs, oldSize, size) -> {
             brushTool.setBrushSize(size.doubleValue());
             eraserTool.setEraserSize(size.doubleValue());
@@ -433,8 +467,14 @@ public class AppShell extends Application {
         drawingArea.setClip(viewportClip);
 
         HandTool handTool = new HandTool(canvasFrame, drawingArea, CANVAS_WIDTH, CANVAS_HEIGHT);
+        BucketTool bucketTool = new BucketTool(canvas);
+        bucketTool.setEdgeAware(toolSettings.edgeAwareProperty().get());
+        bucketTool.setTolerance(toolSettings.fillToleranceProperty().get());
+        toolSettings.edgeAwareProperty().addListener((obs, oldValue, enabled) -> bucketTool.setEdgeAware(enabled));
+        toolSettings.fillToleranceProperty().addListener((obs, oldValue, value) ->
+            bucketTool.setTolerance(value.doubleValue()));
         mouseListener = new MouseListener(brushTool, handTool, selectionTool, eraserTool, eyedropperTool,
-            new BucketTool(canvas), toolSettings);
+            bucketTool, toolSettings);
         mouseListener.register(canvas, drawingArea);
 
         drawingArea.getChildren().add(canvasFrame);

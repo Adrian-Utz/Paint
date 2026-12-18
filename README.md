@@ -7,13 +7,14 @@ The purpose of this project is to do the following.
 **Latest Version**: v0.0.3  
 **Written by**: AJ Utz  
 **Written on**: 8/11/2026  
-**Last Update**: 12/16/2026  
+**Last Update**: 12/18/2026  
 
 ## Features
 
 ### Implemented
 - RGBA Color selection.
-- Bucket fill replaces the connected, edge-adjacent pixels matching the clicked RGBA color.
+- Bucket fill defaults to exact RGBA matching. Enable edge-aware fill and adjust tolerance to include and blend connected similar pixels; high tolerance can cross weak boundaries. Flattened edge colors are estimated and may not always reconstruct exactly.
+- Round and square brushes support 0–20 px of feathering outside the brush size (1 px by default). Zero feather replaces each touched pixel with the selected RGBA.
 - Color and brush/eraser size are shared settings available for every tool.
 - Zoom in and out, movement with the mouse.
 - Rectangular marquee selection with free-size and square variants.
