@@ -14,14 +14,18 @@ Behavior for the Bucket tool
 
 Written by: AJ Utz
 Written on: 8/13/2026
-Last Update: 9/9/2026
+Last Update: 12/23/2026
 */
 public class BucketTool {
-	private final Canvas canvas;
+	private Canvas canvas;
 	private boolean edgeAware;
 	private double tolerance = 25;
 
 	public BucketTool(Canvas canvas) {
+		this.canvas = Objects.requireNonNull(canvas, "canvas");
+	}
+
+	public void setCanvas(Canvas canvas) {
 		this.canvas = Objects.requireNonNull(canvas, "canvas");
 	}
 

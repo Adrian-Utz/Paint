@@ -25,7 +25,7 @@ Planned Features:
 
 Written by: AJ Utz
 Written on: 8/13/2026
-Last Update: 12/18/2026
+Last Update: 12/23/2026
 */
 public class BrushTool {
 
@@ -36,7 +36,7 @@ public class BrushTool {
 		SQUARE
 	}
 
-	private final GraphicsContext context;
+	private GraphicsContext context;
 	private Color currentColor;
 	private double currentSize;
 	private BrushVariant currentVariant;
@@ -55,6 +55,12 @@ public class BrushTool {
 		this.currentVariant = BrushVariant.ROUND;
 		this.palette = new ArrayList<>();
 		this.palette.add(currentColor);
+		applyBrushStyle();
+	}
+
+	public void setContext(GraphicsContext context) {
+		endStroke();
+		this.context = java.util.Objects.requireNonNull(context, "context");
 		applyBrushStyle();
 	}
 

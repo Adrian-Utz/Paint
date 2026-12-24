@@ -1,5 +1,6 @@
 package myPaint.controls;
 
+import java.util.function.BooleanSupplier;
 import myPaint.userTools.BrushTool;
 import myPaint.userTools.BucketTool;
 import myPaint.userTools.EraserTool;
@@ -21,7 +22,7 @@ Seperated the Brush and Hand events. The brush uses canvas-local coords, hand us
 
 Written by: AJ Utz
 Written on: 8/13/2026
-Last Update: 12/18/2026
+Last Update: 12/23/2026
 */
 
 public class MouseListener {
@@ -36,6 +37,16 @@ public class MouseListener {
 	private ToolType activeTool = ToolType.NONE;
 	private double lastX;
 	private double lastY;
+	private BooleanSupplier canEdit = () -> true;
+	private Runnable onCanvasChanged = () -> {};
+
+	public void setCanEdit(BooleanSupplier canEdit) {
+		this.canEdit = java.util.Objects.requireNonNull(canEdit, "canEdit");
+	}
+
+	public void setOnCanvasChanged(Runnable onCanvasChanged) {
+		this.onCanvasChanged = java.util.Objects.requireNonNull(onCanvasChanged, "onCanvasChanged");
+	}
 
 	public MouseListener(BrushTool brushTool, HandTool handTool, SelectionTool selectionTool) {
 		this.brushTool = brushTool;
@@ -79,26 +90,34 @@ public class MouseListener {
 
 	
 	private void onCanvasPressed(MouseEvent event) {
+		if (activeTool != ToolType.PICKER && !canEdit.getAsBoolean()) {
+			return;
+		}
 		// If the active tool is the brush and the primary mouse button is pressed, start a new stroke
 		if (activeTool == ToolType.BRUSH && event.getButton() == MouseButton.PRIMARY) {
 			lastX = event.getX();
 			lastY = event.getY();
 			brushTool.startStroke(lastX, lastY);
+			onCanvasChanged.run();
 		} else if (activeTool == ToolType.SELECT && event.getButton() == MouseButton.PRIMARY) {
-			selectionTool.pressed(event.getX(), event.getY());
+			if (selectionTool.pressed(event.getX(), event.getY())) {
+				onCanvasChanged.run();
+			}
 		} else if (activeTool == ToolType.ERASER && event.getButton() == MouseButton.PRIMARY && eraserTool != null) {
 			lastX = event.getX();
 			lastY = event.getY();
 			eraserTool.startErase(lastX, lastY);
+			onCanvasChanged.run();
 		} else if (activeTool == ToolType.PICKER && event.getButton() == MouseButton.PRIMARY && eyedropperTool != null) {
 			eyedropperTool.pickColor(event.getX(), event.getY());
 		} else if (activeTool == ToolType.FILL && event.getButton() == MouseButton.PRIMARY && bucketTool != null) {
 			bucketTool.fill(event.getX(), event.getY(), toolSettings.colorProperty().get());
+			onCanvasChanged.run();
 		}
 	}
 
 	private void onCanvasDragged(MouseEvent event) {
-		if (!event.isPrimaryButtonDown()) {
+		if (!event.isPrimaryButtonDown() || !canEdit.getAsBoolean()) {
 			return;
 		}
 
@@ -106,18 +125,23 @@ public class MouseListener {
 		double currentY = event.getY();
 		if (activeTool == ToolType.BRUSH) {
 			brushTool.drawTo(lastX, lastY, currentX, currentY);
+			onCanvasChanged.run();
 			lastX = currentX;
 			lastY = currentY;
 		} else if (activeTool == ToolType.SELECT) {
 			selectionTool.dragged(currentX, currentY);
 		} else if (activeTool == ToolType.ERASER && eraserTool != null) {
 			eraserTool.eraseTo(lastX, lastY, currentX, currentY);
+			onCanvasChanged.run();
 			lastX = currentX;
 			lastY = currentY;
 		}
 	}
 
 	private void onCanvasReleased(MouseEvent event) {
+		if (!canEdit.getAsBoolean()) {
+			return;
+		}
 		if (activeTool == ToolType.BRUSH && event.getButton() == MouseButton.PRIMARY) {
 			brushTool.endStroke();
 		} else if (activeTool == ToolType.SELECT && event.getButton() == MouseButton.PRIMARY) {

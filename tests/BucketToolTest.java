@@ -251,7 +251,11 @@ public class BucketToolTest {
 		VBox sidebar = (VBox) sidebarMethod.invoke(app);
 		StackPane drawing = (StackPane) drawingMethod.invoke(app);
 		StackPane frame = (StackPane) drawing.getChildren().get(0);
-		Canvas canvas = (Canvas) frame.getChildren().get(0);
+		StackPane layerPane = (StackPane) frame.getChildren().get(0);
+		Canvas canvas = (Canvas) layerPane.getChildren().get(0);
+		Canvas input = (Canvas) frame.getChildren().get(3);
+		layerPane.resize(canvas.getWidth(), canvas.getHeight());
+		layerPane.layout();
 		VBox buttons = (VBox) sidebar.getChildren().get(1);
 		VBox settings = (VBox) sidebar.getChildren().get(2);
 		ColorPicker picker = (ColorPicker) settings.getChildren().get(1);
@@ -275,20 +279,20 @@ public class BucketToolTest {
 		}
 		picker.setValue(Color.BLUE);
 		fill.fire();
-		press(canvas, 20, 20);
+		press(input, 20, 20);
 		expect(pixels(canvas).getArgb(20, 20), 0xff0000ff, "sidebar color used for fill");
 		fill.fire();
 
 		canvas.getGraphicsContext2D().getPixelWriter().setColor(30, 30, Color.color(1, 0, 0, 0.5));
 		eyedropper.fire();
-		press(canvas, 30, 30);
+		press(input, 30, 30);
 		if (Math.abs(picker.getValue().getOpacity() - 0.5) > 0.01) {
 			throw new AssertionError("Eyedropper should update shared color including alpha");
 		}
 		eyedropper.fire();
 
 		eraser.fire();
-		press(canvas, 50, 50);
+		press(input, 50, 50);
 		expect(pixels(canvas).getArgb(55, 50), 0, "shared size used for eraser");
 		expect(pixels(canvas).getArgb(57, 50), 0xff0000ff, "eraser respects shared size");
 		if (!settings.isVisible()) {
@@ -299,7 +303,7 @@ public class BucketToolTest {
 		feather.setValue(0);
 		size.setValue(1);
 		picker.setValue(Color.RED);
-		press(canvas, 100, 100);
+		press(input, 100, 100);
 		expect(pixels(canvas).getArgb(100, 100), 0xffff0000, "feather slider sets hard brush");
 		expect(pixels(canvas).getArgb(101, 100), 0xff0000ff, "hard brush has no fringe");
 		brushButton.fire();
@@ -314,7 +318,7 @@ public class BucketToolTest {
 		}
 		canvas.getGraphicsContext2D().getPixelWriter().setColor(150, 150, Color.TRANSPARENT);
 		canvas.getGraphicsContext2D().getPixelWriter().setColor(151, 150, Color.color(0, 0, 0, 0.25));
-		press(canvas, 150, 150);
+		press(input, 150, 150);
 		expect(pixels(canvas).getArgb(151, 150), 0xffbf0000, "edge-aware controls affect bucket");
 	}
 

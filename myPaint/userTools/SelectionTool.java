@@ -9,8 +9,15 @@ import javafx.scene.SnapshotParameters;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import javafx.scene.image.WritableImage;
 import javafx.scene.paint.Color;
+import javafx.scene.shape.ClosePath;
+import javafx.scene.shape.LineTo;
+import javafx.scene.shape.MoveTo;
+import javafx.scene.shape.Path;
+import javafx.scene.shape.Rectangle;
+import javafx.scene.shape.Shape;
 
 /*
 Lets the user select part of the canvas, then move or resize it.
@@ -18,13 +25,12 @@ Lets the user select part of the canvas, then move or resize it.
 - RECTANGLE: free-size rectangle dragged from the start point.
 
 Once a selection exists, dragging inside it moves it and dragging one of its 8 handles resizes it.
-The selected pixels are only lifted off the canvas on the first move/resize (the hole is filled white)
-and are drawn on the overlay until the selection is committed. Committing happens when the user starts a
-new selection or switches tools.
+The source pixels remain unchanged until the selection is committed. The selection can be moved
+or resized and committed to the selected destination layer, or cancelled without changing pixels.
 
 Written by: AJ Utz
 Written on: 8/13/2026
-Last Update: 10/29/2026
+Last Update: 12/23/2026
 */
 public class SelectionTool {
 
@@ -55,10 +61,11 @@ public class SelectionTool {
 	};
 
 	private final GraphicsContext context;
-	private final GraphicsContext imageContext;
-	private final Canvas imageCanvas;
-	private final double canvasWidth;
-	private final double canvasHeight;
+	private GraphicsContext imageContext;
+	private Canvas imageCanvas;
+	private Canvas destinationCanvas;
+	private double canvasWidth;
+	private double canvasHeight;
 	private SelectionVariant currentVariant = SelectionVariant.FREE;
 	private SelectionVariant activeSelectionVariant = SelectionVariant.FREE;
 	private Mode mode = Mode.NONE;
@@ -82,6 +89,7 @@ public class SelectionTool {
 	private double boxW;
 	private double boxH;
 	private Image floating;
+	private Image originalRegion;
 
 	// Move / resize drag state
 	private double moveOffsetX;
@@ -102,10 +110,32 @@ public class SelectionTool {
 		}
 		this.context = context;
 		this.imageCanvas = imageCanvas;
+		this.destinationCanvas = imageCanvas;
 		this.imageContext = imageCanvas.getGraphicsContext2D();
 		this.canvasWidth = canvasWidth;
 		this.canvasHeight = canvasHeight;
 		applySelectionStyle();
+	}
+
+	public void setImageCanvas(Canvas canvas) {
+		java.util.Objects.requireNonNull(canvas, "canvas");
+		if (hasSelection) {
+			destinationCanvas = canvas;
+			return;
+		}
+		cancel();
+		destinationCanvas = canvas;
+		imageCanvas = canvas;
+		imageContext = canvas.getGraphicsContext2D();
+	}
+
+	public void setCanvasSize(double width, double height) {
+		if (width <= 0 || height <= 0) {
+			throw new IllegalArgumentException("Canvas dimensions must be positive.");
+		}
+		cancel();
+		canvasWidth = width;
+		canvasHeight = height;
 	}
 
 	public void setSelectionVariant(SelectionVariant variant) {
@@ -118,6 +148,10 @@ public class SelectionTool {
 
 	public boolean hasSelection() {
 		return hasSelection;
+	}
+
+	public boolean hasPendingChanges() {
+		return hasSelection && (modified || destinationCanvas != imageCanvas);
 	}
 
 	// Bounding box of the selection (for the lasso, the box around its path)
@@ -138,22 +172,25 @@ public class SelectionTool {
 	}
 
 	// Mouse entry points. Coordinates are canvas-local.
-	public void pressed(double x, double y) {
+	public boolean pressed(double x, double y) {
+		boolean committed = false;
 		if (hasSelection) {
 			int handle = handleAt(x, y);
 			if (handle >= 0) {
 				beginResize(handle);
-				return;
+				return false;
 			}
 			if (isInsideBox(x, y)) {
 				mode = Mode.MOVING;
 				moveOffsetX = x - boxX;
 				moveOffsetY = y - boxY;
-				return;
+				return false;
 			}
+			committed = commit();
 			cancel();
 		}
 		startSelection(x, y);
+		return committed;
 	}
 
 	public void dragged(double x, double y) {
@@ -188,24 +225,46 @@ public class SelectionTool {
 		}
 	}
 
-	// Commits a moved or resized selection, clearing the original pixels.
-	public void commit() {
-		if (!hasSelection || !modified || floating == null) {
-			return;
+	// Commits a changed selection, clearing the original pixels.
+	public boolean commit() {
+		if (!hasSelection) {
+			return false;
 		}
+		if (!hasPendingChanges()) {
+			clearSelection();
+			return false;
+		}
+		liftSelection();
 		clearOriginalSelection();
-		imageContext.drawImage(floating, boxX, boxY, boxW, boxH);
+		destinationCanvas.getGraphicsContext2D().drawImage(floating, boxX, boxY, boxW, boxH);
 		clearSelection();
+		return true;
 	}
 
 	private void clearOriginalSelection() {
-		imageContext.save();
+		Image remainder = null;
 		if (activeSelectionVariant == SelectionVariant.FREE) {
-			tracePath(imageContext, 0, 0, 1, 1, 0, 0, true);
-			imageContext.clip();
+			// JavaFX clipped clearRect can leave pixels unchanged; restore the area outside the lasso instead.
+			Path lasso = new Path();
+			lasso.setFill(Color.BLACK);
+			lasso.setStroke(null);
+			for (int i = 0; i < lassoPoints.size(); i++) {
+				double x = lassoPoints.get(i)[0] - origX;
+				double y = lassoPoints.get(i)[1] - origY;
+				lasso.getElements().add(i == 0 ? new MoveTo(x, y) : new LineTo(x, y));
+			}
+			lasso.getElements().add(new ClosePath());
+			ImageView outside = new ImageView(originalRegion);
+			outside.setClip(Shape.subtract(new Rectangle(origW, origH), lasso));
+			SnapshotParameters transparent = new SnapshotParameters();
+			transparent.setFill(Color.TRANSPARENT);
+			transparent.setViewport(new Rectangle2D(0, 0, origW, origH));
+			remainder = outside.snapshot(transparent, new WritableImage((int) origW, (int) origH));
 		}
 		imageContext.clearRect(origX, origY, origW, origH);
-		imageContext.restore();
+		if (remainder != null) {
+			imageContext.drawImage(remainder, origX, origY);
+		}
 	}
 
 	// Cancels editing and leaves the original canvas pixels unchanged.
@@ -216,11 +275,14 @@ public class SelectionTool {
 	private void clearSelection() {
 		hasSelection = false;
 		floating = null;
+		originalRegion = null;
 		mode = Mode.NONE;
 		activeHandle = -1;
 		selecting = false;
 		modified = false;
 		lassoPoints.clear();
+		imageCanvas = destinationCanvas;
+		imageContext = imageCanvas.getGraphicsContext2D();
 		clearOverlay();
 	}
 
@@ -330,15 +392,26 @@ public class SelectionTool {
 			return;
 		}
 		SnapshotParameters region = new SnapshotParameters();
+		region.setFill(Color.TRANSPARENT);
 		region.setViewport(new Rectangle2D(origX, origY, origW, origH));
-		WritableImage source = imageCanvas.snapshot(region, null);
+		WritableImage source;
+		boolean visible = imageCanvas.isVisible();
+		try {
+			imageCanvas.setVisible(true);
+			source = imageCanvas.snapshot(region, null);
+		} finally {
+			imageCanvas.setVisible(visible);
+		}
+		if (activeSelectionVariant != SelectionVariant.FREE) {
+			floating = source;
+			return;
+		}
+		originalRegion = source;
 
 		Canvas temp = new Canvas(origW, origH);
 		GraphicsContext tempContext = temp.getGraphicsContext2D();
-		if (activeSelectionVariant == SelectionVariant.FREE) {
-			tracePath(tempContext, origX, origY, 1, 1, 0, 0, true);
-			tempContext.clip();
-		}
+		tracePath(tempContext, origX, origY, 1, 1, 0, 0, true);
+		tempContext.clip();
 		tempContext.drawImage(source, 0, 0);
 		SnapshotParameters transparent = new SnapshotParameters();
 		transparent.setFill(Color.TRANSPARENT);

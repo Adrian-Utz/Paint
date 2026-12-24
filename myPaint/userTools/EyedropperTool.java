@@ -1,11 +1,14 @@
 package myPaint.userTools;
 
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import javafx.scene.SnapshotParameters;
+import javafx.scene.Node;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.image.PixelReader;
+import javafx.scene.image.WritableImage;
 import javafx.scene.paint.Color;
 
 /*
@@ -16,7 +19,7 @@ The Eyedropper tool should act as follows:
 
 Written by: AJ Utz
 Written on: 8/13/2026
-Last Update: 12/15/2026
+Last Update: 12/23/2026
 */
 public class EyedropperTool {
 
@@ -25,6 +28,8 @@ public class EyedropperTool {
 	private static final double PREVIEW_OFFSET = 14.0;
 
 	private Canvas sourceCanvas;
+	private Node sampleNode;
+	private Supplier<WritableImage> snapshotSupplier;
 	private BrushTool brushTool;
 	private Consumer<Color> colorConsumer;
 	private Canvas previewCanvas;
@@ -50,6 +55,15 @@ public class EyedropperTool {
 
 	public void setSourceCanvas(Canvas sourceCanvas) {
 		this.sourceCanvas = sourceCanvas;
+		this.sampleNode = sourceCanvas;
+	}
+
+	public void setSampleNode(Node sampleNode) {
+		this.sampleNode = java.util.Objects.requireNonNull(sampleNode, "sampleNode");
+	}
+
+	public void setSnapshotSupplier(Supplier<WritableImage> snapshotSupplier) {
+		this.snapshotSupplier = java.util.Objects.requireNonNull(snapshotSupplier, "snapshotSupplier");
 	}
 
 	public void setBrushTool(BrushTool brushTool) {
@@ -149,8 +163,11 @@ public class EyedropperTool {
 	}
 
 	private PixelReader snapshotPixels() {
+		if (snapshotSupplier != null) {
+			return snapshotSupplier.get().getPixelReader();
+		}
 		SnapshotParameters parameters = new SnapshotParameters();
 		parameters.setFill(Color.TRANSPARENT);
-		return sourceCanvas.snapshot(parameters, null).getPixelReader();
+		return sampleNode.snapshot(parameters, null).getPixelReader();
 	}
 }
